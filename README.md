@@ -38,14 +38,12 @@ $ tar xf truthsayer-<tag>-x86_64-unknown-linux-musl.tar.gz
 $ ./truthsayer --version
 ```
 
-To build from a clone of the repository on x86-64 Linux, run:
+On any other system, build from the published source. This needs Rust 1.90 or
+later:
 
 ```console
-$ cargo install --path . --locked
+$ cargo install truthsayer --locked
 ```
-
-On another system, add `--target <TARGET>`, because the repository builds for
-x86-64 Linux by default.
 
 ## Configuration
 
