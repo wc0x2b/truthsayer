@@ -24,5 +24,5 @@ release-assets tag: dist
     mkdir -p "$out"
     tar -czf "$out/truthsayer-$tag-$target.tar.gz" \
         -C "target/$target/dist" truthsayer \
-        -C "{{justfile_directory()}}" README.md LICENSE-APACHE LICENSE-MIT
+        -C "{{justfile_directory()}}" README.md LICENSE-APACHE LICENSE-MIT skills/truthsayer
     ls "$out"
