@@ -13,3 +13,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `<!-- code from` comment names the sources of the numbers in a code block, such
   as the data of a chart.
 - A tag with `a % of b` checks a percentage that is calculated from two values.
+- Each GitHub release has a static binary for x86-64 Linux.

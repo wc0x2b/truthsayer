@@ -1,5 +1,9 @@
 # truthsayer
 
+[<img alt="github" src="https://img.shields.io/badge/github-wc0x2b/truthsayer-8da0cb?style=for-the-badge&labelColor=555555&logo=github" height="20">](https://github.com/wc0x2b/truthsayer)
+[<img alt="crates.io" src="https://img.shields.io/crates/v/truthsayer.svg?style=for-the-badge&color=fc8d62&logo=rust" height="20">](https://crates.io/crates/truthsayer)
+[<img alt="build status" src="https://img.shields.io/github/actions/workflow/status/wc0x2b/truthsayer/main.yml?branch=master&style=for-the-badge" height="20">](https://github.com/wc0x2b/truthsayer/actions?query=branch%3Amaster)
+
 `truthsayer` compares the numbers in your Markdown docs with the data files they
 come from, and can update the docs when the data changes. Put a tag after a number
 to name its source:
@@ -25,9 +29,23 @@ tell if a file is out of date. In CI, run the tests or benchmarks before the che
 
 ## Installation
 
+On x86-64 Linux, download the archive from
+[GitHub releases](https://github.com/wc0x2b/truthsayer/releases). It holds a static
+binary, which needs no other files:
+
 ```console
-$ cargo install --path .
+$ tar xf truthsayer-<tag>-x86_64-unknown-linux-musl.tar.gz
+$ ./truthsayer --version
 ```
+
+To build from a clone of the repository on x86-64 Linux, run:
+
+```console
+$ cargo install --path . --locked
+```
+
+On another system, add `--target <TARGET>`, because the repository builds for
+x86-64 Linux by default.
 
 ## Configuration
 
