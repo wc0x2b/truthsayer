@@ -1,6 +1,6 @@
 [package]
 name = "truthsayer"
-version = "0.1.1"
+version = "0.1.2"
 description = "Check the numbers in your Markdown docs against the data files they come from"
 authors = ["wc0x2b <wc0x2b@gmail.com>"]
 license = "MIT OR Apache-2.0"
