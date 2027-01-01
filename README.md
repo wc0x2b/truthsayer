@@ -112,6 +112,19 @@ can omit the `%` of its source.
 `truthsayer` does not check tags that are inside code. The report gives the number of
 tags that it skipped.
 
+## Agent skill
+
+[`skills/truthsayer`](https://github.com/wc0x2b/truthsayer/tree/master/skills/truthsayer)
+tells a coding agent when and how to use `truthsayer`. It is one `SKILL.md` file in
+the Agent Skills format, and the archive of each release also holds it. To install
+it, copy the folder into the skills folder of your agent. For Claude Code, run this
+in a clone or in the folder of the archive:
+
+```console
+$ mkdir -p ~/.claude/skills
+$ cp -r skills/truthsayer ~/.claude/skills/
+```
+
 ## Limits
 
 `truthsayer` cannot find a number that has no tag, or a tag that names the wrong

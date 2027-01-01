@@ -5,6 +5,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `skills/truthsayer` is a skill in the Agent Skills format. It tells a coding agent
+  when and how to use `truthsayer`. The archive of each GitHub release also holds it.
+
 ## [0.1.1](https://github.com/wc0x2b/truthsayer/compare/v0.1.0...v0.1.1) - 2027-01-01
 
 ### Added
