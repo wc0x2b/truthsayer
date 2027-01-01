@@ -13,7 +13,7 @@ in `results.csv` changes, the check fails:
 
 ```console
 $ truthsayer check
-README.md:1: says 94, but results.csv has 96 (arm64 / missed)
+README.md:1: says 94, but the source has 96 (results.csv: arm64 / missed)
 1 of 1 tagged numbers have a problem.
 To write the numbers of the sources into the docs, run `truthsayer update`.
 $ truthsayer update
@@ -51,15 +51,55 @@ A tag is `<!-- from source: key -->`. The source is one of these:
 | `starts.rs` | `missed` | The number that the Rust file sets one time, as `missed: 94` |
 | `kernels` | `row / column` | The cell of a plain-text table in the `insta` snapshot `kernels__*.snap` |
 
-A key must name one value. If it names none or more than one, the check fails.
+The check fails if a key matches no value or more than one value. It also fails if
+the snapshot has a `.snap.new` file, which `insta` writes when a test result differs
+from the snapshot.
+
+To quote a percentage that is not in a source, name the two values to calculate it
+from:
+
+```markdown
+<!-- from results.csv: arm64 / missed % of results.csv: arm64 / functions -->
+```
 
 ## Number style
 
-The docs choose how to write a number, and `update` keeps that style. For
-example, `1.3%` agrees with a source of `1.26%`, and `45,937` agrees with
-`45937`.
+If the docs say `1.3%` and the source has `1.26%`, the check passes. The source is
+rounded to the number of decimals in the docs, and a half rounds away from zero.
+The docs can also use thousands separators, so `45,937` matches `45937`. `update`
+keeps the decimals and separators that the docs use.
 
-Tags in a fenced code block are examples, so `truthsayer` does not read them.
+You must correct these errors yourself, because `update` does not:
+
+- Only the docs or only the source has a `%`. If a column heading ends with `%`,
+  each value in that column is a percentage.
+- The source is not zero, but it rounds to zero in the docs. Write more decimals.
+
+## Numbers in code
+
+A tag inside a code block is visible to the reader. To check the numbers in a code
+block, such as the data of a chart, put a `code from` comment before the block. Copy
+the lines that have the numbers, and replace each number with its source:
+
+````markdown
+<!-- code from
+"missed": [<<results.csv: arm64 / missed>>, <<results.csv: x86-64 / missed>>]
+-->
+```json
+{ "missed": [94, 11] }
+```
+````
+
+Each line of the comment must match exactly one place in the block. A number in code
+can omit the `%` of its source.
+
+`truthsayer` does not check tags that are inside code. The report gives the number of
+tags that it skipped.
+
+## Limits
+
+`truthsayer` cannot find a number that has no tag, or a tag that names the wrong
+value.
 
 ## Exit codes
 

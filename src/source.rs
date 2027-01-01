@@ -1,7 +1,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::snapshot;
+use crate::snapshot::{self, UnclearHeadings};
 
 /// A file that holds the numbers that the docs quote.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,6 +26,10 @@ pub enum SourceError {
     NoSnapshot(String),
     #[error("more than one snapshot starts with `{0}__`")]
     ManySnapshots(String),
+    #[error("{} is a new result that nobody accepted, so the snapshot is old", path.display())]
+    PendingSnapshot { path: PathBuf },
+    #[error(transparent)]
+    UnclearHeadings(#[from] UnclearHeadings),
     #[error("cannot read {}: {source}", path.display())]
     Read { path: PathBuf, source: io::Error },
     #[error("cannot read {} as CSV: {source}", path.display())]
@@ -56,7 +60,10 @@ impl Source {
         })
     }
 
-    /// The value that `key` names.
+    /// Finds the value that `key` names.
+    ///
+    /// If `key` ends with `%`, because the column heading does, the result also
+    /// ends with `%`.
     pub fn value(&self, key: &str) -> Result<String, SourceError> {
         let values = match self {
             Self::Csv(path) => {
@@ -68,13 +75,15 @@ impl Source {
             Self::Snapshot(path) => {
                 let (row, column) = cell_of(key)?;
                 let text = read(path)?;
-                snapshot::cells(&text, row, column).into_iter().map(str::to_owned).collect()
+                snapshot::cells(&text, row, column)?.into_iter().map(str::to_owned).collect()
             }
         };
-        only(values.into_iter()).map_err(|count| match count {
+        let value = only(values.into_iter()).map_err(|count| match count {
             NotOne::None => SourceError::NoValue(key.to_owned()),
             NotOne::Many => SourceError::ManyValues(key.to_owned()),
-        })
+        })?;
+        let is_percent = key.ends_with('%') && !value.ends_with('%');
+        Ok(if is_percent { value + "%" } else { value })
     }
 }
 
@@ -92,10 +101,16 @@ fn find_snapshot(name: &str, dirs: &[PathBuf]) -> Result<Source, SourceError> {
             }
         }
     }
-    only(found.into_iter()).map(Source::Snapshot).map_err(|count| match count {
+    let snapshot = only(found.into_iter()).map_err(|count| match count {
         NotOne::None => SourceError::NoSnapshot(name.to_owned()),
         NotOne::Many => SourceError::ManySnapshots(name.to_owned()),
-    })
+    })?;
+    // `insta` writes this file when a test result differs from the snapshot.
+    let pending = snapshot.with_extension("snap.new");
+    if pending.exists() {
+        return Err(SourceError::PendingSnapshot { path: pending });
+    }
+    Ok(Source::Snapshot(snapshot))
 }
 
 /// The reason that a search did not find exactly one item.
@@ -140,19 +155,23 @@ fn csv_cells(text: &str, row: &str, column: &str) -> Result<Vec<String>, csv::Er
     Ok(found)
 }
 
-/// Each number that `code` sets as `name: number`.
+/// Finds each number that `code` sets for the field `name`, as in `missed: 94`.
+/// Line comments are ignored.
 fn fields(code: &str, name: &str) -> Vec<String> {
     let pattern = format!("{name}: ");
-    code.match_indices(&pattern)
-        .filter(|(at, _)| !code[..*at].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
-        .map(|(at, _)| {
-            let rest = &code[at + pattern.len()..];
-            let end = rest
-                .find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | '_' | '-')))
-                .unwrap_or(rest.len());
-            rest[..end].replace('_', "")
+    let code_of_line = |line| str::split_once(line, "//").map_or(line, |(code, _)| code);
+    code.lines()
+        .map(code_of_line)
+        .flat_map(|line| {
+            line.match_indices(&pattern).map(move |(at, pattern)| line.split_at(at + pattern.len()))
         })
-        .filter(|value| !value.is_empty())
+        .filter(|(before, _)| {
+            let before_name = &before[..before.len() - pattern.len()];
+            !before_name.ends_with(|c: char| c.is_alphanumeric() || c == '_')
+        })
+        .map(|(_, after)| after.split([',', ';', '}', ')']).next().unwrap_or(after).trim())
+        .filter(|value| value.trim_start_matches('-').starts_with(|c: char| c.is_ascii_digit()))
+        .map(|value| value.replace('_', ""))
         .collect()
 }
 
@@ -181,13 +200,14 @@ mod tests {
     #[rstest]
     #[case::cell("arm64 / missed", Ok("94"))]
     #[case::quoted_name("x86, 64-bit / missed", Ok("11"))]
+    #[case::percent_in_the_heading("arm64 / rate%", Ok("1.26%"))]
     #[case::no_row("mips / missed", Err("there is no value for `mips / missed`"))]
     #[case::no_column("arm64 / lost", Err("there is no value for `arm64 / lost`"))]
     #[case::row_two_times("arm / missed", Err("there is more than one value for `arm / missed`"))]
     #[case::no_column_in_the_key("arm64", Err("`arm64` is not `row / column`"))]
     fn a_csv_has_rows_and_columns(#[case] key: &str, #[case] expected: Result<&str, &str>) {
-        let csv = "build, found, missed\narm64, 9551, 94\n\"x86, 64-bit\", 3624, 11\n\
-                   arm, 1, 2\narm, 3, 4\n";
+        let csv = "build, found, missed, rate%\narm64, 9551, 94, 1.26\n\
+                   \"x86, 64-bit\", 3624, 11, 1\narm, 1, 2, 3\narm, 3, 4, 5\n";
         assert_eq!(
             value(&[("results.csv", csv)], "results.csv", key),
             expected.map(str::to_owned).map_err(str::to_owned)
@@ -203,11 +223,15 @@ mod tests {
     #[rstest]
     #[case::number("exact", Ok("45937"))]
     #[case::type_then_number("limit", Ok("0.5"))]
+    #[case::not_all_digits("sum", Ok("5 * 3"))]
+    #[case::exponent("large", Ok("1e5"))]
+    #[case::only_in_a_comment("gone", Err("there is no value for `gone`"))]
     #[case::not_set("missed", Err("there is no value for `missed`"))]
     #[case::set_two_times("wrong", Err("there is more than one value for `wrong`"))]
     fn a_rust_file_sets_a_number_one_time(#[case] key: &str, #[case] expected: Result<&str, &str>) {
         let code = "Recovery { inexact: 3, exact: 45_937, wrong: 1 }; Recovery { wrong: 2 };\n\
-                    let exact: usize = 1; Limit { limit: 0.5 }";
+                    let exact: usize = 1; Limit { limit: 0.5 } // gone: 4\n\
+                    Sum { sum: 5 * 3, large: 1e5 }";
         assert_eq!(
             value(&[("starts.rs", code)], "starts.rs", key),
             expected.map(str::to_owned).map_err(str::to_owned)
@@ -217,16 +241,21 @@ mod tests {
     #[test]
     fn a_snapshot_is_found_by_the_start_of_its_name() {
         let table = "build missed\narm64     94\n";
-        let files = [
-            ("starts__the_counts_are_locked.snap", table),
-            ("starts__the_counts_are_locked.snap.new", ""),
-            ("starts_of_go__the_counts.snap", ""),
-        ];
+        let files =
+            [("starts__the_counts_are_locked.snap", table), ("starts_of_go__the_counts.snap", "")];
         assert_eq!(value(&files, "starts", "arm64 / missed"), Ok("94".to_owned()));
         assert_eq!(
             value(&files, "ends", "arm64 / missed"),
             Err("no snapshot starts with `ends__`".to_owned())
         );
+    }
+
+    #[test]
+    fn a_snapshot_with_a_new_result_is_an_error() {
+        let table = "build missed\narm64     94\n";
+        let files = [("starts__x.snap", table), ("starts__x.snap.new", table)];
+        let error = value(&files, "starts", "arm64 / missed").unwrap_err();
+        assert!(error.ends_with("nobody accepted, so the snapshot is old"), "{error}");
     }
 
     #[rstest]

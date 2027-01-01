@@ -15,6 +15,7 @@ categories = ["command-line-utilities", "development-tools"]
 clap = { version = "4", features = ["derive"] }
 csv = "1"
 glob = "0.3"
+pulldown-cmark = { version = "0.13.6", default-features = false }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 toml = "0.9"

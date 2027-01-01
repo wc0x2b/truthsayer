@@ -54,8 +54,8 @@ fn a_wrong_number_fails_and_update_corrects_it() {
                   9,000<!-- from results.csv: x86-64 / missed -->.\n";
     let dir = project(CONFIG, before);
     let expected = "\
-README.md:1: says 94, but results.csv has 96 (arm64 / missed)
-README.md:1: says 9,000, but results.csv has 11234 (x86-64 / missed)
+README.md:1: says 94, but the source has 96 (results.csv: arm64 / missed)
+README.md:1: says 9,000, but the source has 11234 (results.csv: x86-64 / missed)
 2 of 3 tagged numbers have a problem.
 To write the numbers of the sources into the docs, run `truthsayer update`.
 ";
@@ -75,6 +75,29 @@ To write the numbers of the sources into the docs, run `truthsayer update`.
 }
 
 #[test]
+fn a_number_in_code_is_checked_and_updated() {
+    let doc = |numbers: &str| {
+        format!(
+            "<!-- code from\n\
+             b: <<results.csv: arm64 / missed % of results.csv: x86-64 / missed>>\n\
+             a: <<results.csv: arm64 / missed>>, <<results.csv: arm64 / rate>>;\n\
+             -->\n```text\n{numbers}\n```\n"
+        )
+    };
+    let dir = project(CONFIG, &doc("a: 95, 1.3;\nb: 0.80"));
+    let expected = "\
+README.md:6: says 95, but the source has 96 (results.csv: arm64 / missed)
+README.md:7: says 0.80, but the source has 0.85 \
+(results.csv: arm64 / missed % of results.csv: x86-64 / missed)
+2 of 4 tagged numbers have a problem.
+To write the numbers of the sources into the docs, run `truthsayer update`.
+";
+    assert_eq!(truthsayer(dir.path(), "check"), (Some(1), expected.to_owned(), String::new()));
+    assert_eq!(truthsayer(dir.path(), "update").0, Some(0));
+    assert_eq!(readme(&dir), doc("a: 96, 1.3;\nb: 0.85"));
+}
+
+#[test]
 fn update_reports_what_it_cannot_correct() {
     let dir = project(
         CONFIG,
@@ -84,7 +107,7 @@ fn update_reports_what_it_cannot_correct() {
          5<!-- from results.csv: arm64 / missed -->\n",
     );
     let expected = "\
-README.md:1: results.csv has `-`, which is not a number (x86-64 / rate)
+README.md:1: says 5, but the source has `-`, which is not a number (results.csv: x86-64 / rate)
 README.md:2: lost.csv: no folder of `sources` has the file `lost.csv`
 README.md:3: no number comes immediately before the tag `results.csv: arm64 / missed`
 Updated 1 of 5 tagged numbers.

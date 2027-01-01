@@ -6,6 +6,8 @@ mod quote;
 mod run;
 mod snapshot;
 mod source;
+mod template;
+mod value;
 
 use std::path::PathBuf;
 use std::process::ExitCode;

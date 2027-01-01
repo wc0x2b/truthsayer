@@ -2,9 +2,9 @@ use std::fmt::{self, Display, Formatter};
 use std::path::{Path, PathBuf};
 
 use crate::config::{Config, Error};
-use crate::number::restated;
-use crate::quote::{MalformedTag, Quote, quotes};
-use crate::source::{Source, SourceError};
+use crate::number::{NotQuotable, decimals_of, restated};
+use crate::quote::{MalformedTag, Place, Quote, Tags};
+use crate::value::NoValue;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -18,9 +18,11 @@ pub enum Mode {
 #[derive(Debug)]
 pub struct Report {
     mode: Mode,
-    /// How many tags the docs have.
+    /// The number of tagged numbers, including the numbers that a template names.
     tags: usize,
-    /// How many numbers the run wrote into the docs.
+    /// The number of tags that were skipped because they are in code.
+    in_code: usize,
+    /// The number of corrections that the run made in the docs.
     updated: usize,
     /// The problems that the run did not correct.
     pub problems: Vec<Located>,
@@ -36,12 +38,12 @@ pub struct Located {
 
 #[derive(Debug, thiserror::Error)]
 enum Problem {
-    #[error("says {quoted}, but {source_name} has {actual} ({key})")]
-    Differs { quoted: String, actual: String, source_name: String, key: String },
-    #[error("{source_name} has `{actual}`, which is not a number ({key})")]
-    NotANumber { actual: String, source_name: String, key: String },
-    #[error("{source_name}: {error}")]
-    Source { source_name: String, error: SourceError },
+    #[error("says {quoted}, but the source has {actual} ({origin})")]
+    Differs { quoted: String, actual: String, origin: String },
+    #[error("says {quoted}, but the source has `{actual}`, {error} ({origin})")]
+    NotQuotable { quoted: String, actual: String, origin: String, error: NotQuotable },
+    #[error(transparent)]
+    NoValue(#[from] NoValue),
     #[error(transparent)]
     Malformed(MalformedTag),
 }
@@ -50,7 +52,7 @@ enum Problem {
 ///
 /// If a tag has a problem, the run records it and continues with the next tag.
 pub fn run(config: &Config, mode: Mode) -> Result<Report, Error> {
-    let mut report = Report { mode, tags: 0, updated: 0, problems: Vec::new() };
+    let mut report = Report { mode, tags: 0, in_code: 0, updated: 0, problems: Vec::new() };
     for path in &config.docs {
         let doc = std::fs::read_to_string(path)
             .map_err(|source| Error::Read { path: path.clone(), source })?;
@@ -70,7 +72,9 @@ impl Report {
     fn add_doc(&mut self, name: &Path, doc: &str, source_dirs: &[PathBuf]) -> Option<String> {
         let mut updated = String::new();
         let mut copied = 0;
-        for quote in quotes(doc) {
+        let tags = Tags::read(doc);
+        self.in_code += tags.in_code;
+        for quote in tags.quotes {
             self.tags += 1;
             let (line, problem) = match quote {
                 Err(malformed) => (malformed.line, Problem::Malformed(malformed.problem)),
@@ -88,8 +92,7 @@ impl Report {
                         Problem::Differs {
                             quoted: quote.number.to_owned(),
                             actual: correction.actual,
-                            source_name: quote.source.to_owned(),
-                            key: quote.key.to_owned(),
+                            origin: quote.origin.to_string(),
                         },
                     ),
                     Err(problem) => (quote.line, problem),
@@ -111,17 +114,19 @@ struct Correction {
 
 /// The correction that `quote` needs, or `None` if its number is correct.
 fn correction(quote: &Quote<'_>, source_dirs: &[PathBuf]) -> Result<Option<Correction>, Problem> {
-    let actual = Source::find(quote.source, source_dirs)
-        .and_then(|source| source.value(quote.key))
-        .map_err(|error| Problem::Source { source_name: quote.source.to_owned(), error })?;
+    let mut actual = quote.origin.value(source_dirs, decimals_of(quote.number))?;
+    if quote.place == Place::Code && !quote.number.ends_with('%') {
+        actual.truncate(actual.trim_end_matches('%').len());
+    }
     match restated(quote.number, &actual) {
-        None => Err(Problem::NotANumber {
+        Err(error) => Err(Problem::NotQuotable {
+            quoted: quote.number.to_owned(),
             actual,
-            source_name: quote.source.to_owned(),
-            key: quote.key.to_owned(),
+            origin: quote.origin.to_string(),
+            error,
         }),
-        Some(restated) if restated == quote.number => Ok(None),
-        Some(restated) => Ok(Some(Correction { actual, restated })),
+        Ok(restated) if restated == quote.number => Ok(None),
+        Ok(restated) => Ok(Some(Correction { actual, restated })),
     }
 }
 
@@ -130,7 +135,7 @@ impl Display for Report {
         for Located { doc, line, problem } in &self.problems {
             writeln!(f, "{}:{line}: {problem}", doc.display())?;
         }
-        let Self { tags, updated, .. } = self;
+        let Self { tags, in_code, updated, .. } = self;
         if self.mode == Mode::Update {
             writeln!(f, "Updated {updated} of {tags} tagged numbers.")?;
         }
@@ -139,6 +144,9 @@ impl Display for Report {
             writeln!(f, "{problems} of {tags} tagged numbers have a problem.")?;
         } else if self.mode == Mode::Check {
             writeln!(f, "{tags} tagged numbers are correct.")?;
+        }
+        if *in_code > 0 {
+            writeln!(f, "{in_code} tags in code are examples and were not checked.")?;
         }
         if self.problems.iter().any(|located| matches!(located.problem, Problem::Differs { .. })) {
             writeln!(
