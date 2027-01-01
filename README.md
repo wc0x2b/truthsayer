@@ -45,6 +45,12 @@ later:
 $ cargo install truthsayer --locked
 ```
 
+To use the container image, mount the root of your project at `/work`:
+
+```console
+$ docker run --rm -v "$PWD:/work" ghcr.io/wc0x2b/truthsayer check
+```
+
 ## Configuration
 
 Put `truthsayer.toml` at the root of your project. The paths are relative to it.
