@@ -13,13 +13,27 @@ env:
 
 jobs:
   test:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - name: Install the toolchain of rust-toolchain.toml
+        run: rustup show
       - uses: taiki-e/install-action@v2
         with:
           tool: just
       - uses: Swatinem/rust-cache@v2
-      - run: just lint
-      - run: just test
+      - name: Test
+        run: just test
+
+  lint:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the toolchain of rust-toolchain.toml
+        run: rustup show
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - uses: Swatinem/rust-cache@v2
+      - name: Lint
+        run: just lint
