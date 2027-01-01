@@ -5,6 +5,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1](https://github.com/wc0x2b/truthsayer/compare/v0.1.0...v0.1.1) - 2027-01-01
+
 ### Added
 
 - `truthsayer check` reports each tagged number in the docs that differs from its
